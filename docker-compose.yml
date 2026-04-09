@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  # The Shared Database for Multi-Tenancy
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: campus_admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: campus_one_db
+    ports:
+      - "5432:5432"
+
+  # Kafka: The "Event Bridge" for Loosely Coupled Services
+  kafka:
+    image: bitnami/kafka:latest
+    environment:
+      - KAFKA_CFG_NODE_ID=1
+      - KAFKA_CFG_PROCESS_ROLES=controller,broker
+      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+    ports:
+      - "9092:9092"
+
+  # Example Service: Graduation (The container for the Graduation logic)
+  graduation-service:
+    build: .
+    command: npm run start:dev graduation
+    depends_on:
+      - postgres
+      - kafka
+    environment:
+      - DATABASE_URL=postgresql://campus_admin:password123@postgres:5432/campus_one_db
