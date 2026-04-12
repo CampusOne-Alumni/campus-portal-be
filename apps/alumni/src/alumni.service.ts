@@ -11,6 +11,7 @@ import { RequestRecordDto } from './dto/request-record.dto';
 import {
   DocumentType,
   IAlumni,
+  IAlumniProfile,
   IAlumniRecordRequest,
   PaymentStatus,
 } from './interfaces/alumni.interface';
@@ -18,6 +19,8 @@ import {
 /** Supabase table names — no FK, no connections to other modules */
 const TABLE_ALUMNI_LOGS = 'alumni_reg_activity_logs';
 const TABLE_RECORD_REQUESTS = 'alumni_record_requests';
+/** Profile table — queried by the frontend; written to AFTER the log */ 
+const TABLE_ALUMNI_PROFILES = 'alumni';
 
 /** Fee schedule per document type (in PHP) */
 const FEE_MAP: Record<DocumentType, number> = {
@@ -79,6 +82,32 @@ export class AlumniService {
     this.logger.log(
       `Alumni registered — log_id: ${log_id}, actor_uuid: ${dto.actor_uuid}`,
     );
+
+    // --- Write profile record AFTER log (log-first rule) ---
+    // password_hash is intentionally empty — auth is handled externally.
+    // onConflict: 'email' means re-registration is a safe upsert, not a crash.
+    const profilePayload: IAlumniProfile = {
+      email: dto.email,
+      name: full_name,
+      student_number: dto.student_id ?? undefined,
+      graduation_year: dto.graduation_year,
+      program: dto.program,
+      is_active: true,
+    };
+
+    const { error: profileError } = await supabase
+      .from(TABLE_ALUMNI_PROFILES)
+      .upsert(
+        { ...profilePayload, password_hash: '' },
+        { onConflict: 'email', ignoreDuplicates: false },
+      );
+
+    if (profileError) {
+      // Non-fatal: log entry already committed; warn and continue
+      this.logger.warn(
+        `alumni profile upsert failed (log already written) — ${profileError.message}`,
+      );
+    }
 
     return data as IAlumni;
   }
@@ -205,9 +234,29 @@ export class AlumniService {
 
     if (error) {
       this.logger.error('logGraduationEvent failed', error.message);
-    } else {
-      this.logger.log(
-        `Graduation logged — actor_uuid: ${payload.actor_uuid}`,
+      return; // log write failed — do not proceed to profile upsert
+    }
+
+    this.logger.log(`Graduation logged — actor_uuid: ${payload.actor_uuid}`);
+
+    // Also upsert the alumni profile so the account is queryable by the frontend
+    const { error: profileError } = await supabase
+      .from(TABLE_ALUMNI_PROFILES)
+      .upsert(
+        {
+          email: payload.email,
+          name: payload.full_name,
+          graduation_year: payload.graduation_year,
+          program: payload.program,
+          is_active: true,
+          password_hash: '',
+        },
+        { onConflict: 'email', ignoreDuplicates: false },
+      );
+
+    if (profileError) {
+      this.logger.warn(
+        `graduation profile upsert failed (log already written) — ${profileError.message}`,
       );
     }
   }
