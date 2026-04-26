@@ -22,6 +22,7 @@ export function getSupabaseClient(): SupabaseClient {
         autoRefreshToken: false,
         persistSession: false,
       },
+      db: { schema: 'alumni' as 'public' },
     });
   }
 

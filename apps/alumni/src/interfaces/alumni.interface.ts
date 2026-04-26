@@ -39,6 +39,8 @@ export interface IAlumniProfile {
   student_number?: string;
   graduation_year?: number;
   program?: string;
+  academic_unit?: string;
+  phone_number?: string;
   is_active: boolean;
   created_at?: Date;
   last_login?: Date;
@@ -51,8 +53,23 @@ export interface IAlumniRecordRequest {
   action_type: string;
   status_code: number;
   tenant_id: string;
-  document_type: DocumentType;
+  document_type: DocumentType | string;
   fee_amount: number;
-  payment_status: PaymentStatus;
+  payment_status: PaymentStatus | string;
   notes?: string;
+  delivery_method?: string;
+  number_of_copies?: number;
+}
+
+export interface IAlumniCardApplication {
+  log_id: string;
+  created_at: Date;
+  actor_uuid: string;
+  action_type: string;
+  status_code: number;
+  tenant_id: string;
+  application_type: 'new' | 'replacement';
+  delivery_method: 'pickup' | 'delivery';
+  id_photo_url?: string;
+  payment_status: string;
 }

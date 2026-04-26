@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Patch,
 } from '@nestjs/common';
 import { AlumniService } from './alumni.service';
 import { RegisterAlumniDto } from './dto/register-alumni.dto';
@@ -72,5 +73,42 @@ export class AlumniController {
   @Get('records/:actor_uuid')
   async getRecords(@Param('actor_uuid') actor_uuid: string) {
     return this.alumniService.getRecordRequests(actor_uuid);
+  }
+
+  /**
+   * POST /api/v1/alumni/cards/apply
+   */
+  @Post('cards/apply')
+  @HttpCode(HttpStatus.CREATED)
+  async applyCard(@Body() dto: any) {
+    return this.alumniService.applyCard(dto);
+  }
+
+  /**
+   * PATCH /api/v1/alumni/profile/:actor_uuid
+   */
+  @Patch('profile/:actor_uuid')
+  async updateProfile(
+    @Param('actor_uuid') actor_uuid: string,
+    @Body() dto: any,
+  ) {
+    return this.alumniService.updateProfile(actor_uuid, dto);
+  }
+
+  // ─── Admin Endpoints ──────────────────────────────────────────────────────
+
+  @Get('admin/registrations')
+  async listRegistrations() {
+    return this.alumniService.listRegistrations();
+  }
+
+  @Get('admin/accounts')
+  async listAccounts() {
+    return this.alumniService.listAccounts();
+  }
+
+  @Patch('admin/accounts/:id/approve')
+  async approveAccount(@Param('id') id: string) {
+    return this.alumniService.approveAccount(id);
   }
 }

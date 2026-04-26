@@ -16,11 +16,11 @@ import {
   PaymentStatus,
 } from './interfaces/alumni.interface';
 
-/** Supabase table names — no FK, no connections to other modules */
-const TABLE_ALUMNI_LOGS = 'alumni_reg_activity_logs';
-const TABLE_RECORD_REQUESTS = 'alumni_record_requests';
+/** Supabase table names (inside 'alumni' schema) */
+const TABLE_ALUMNI_LOGS = 'reg_activity_logs';
+const TABLE_RECORD_REQUESTS = 'record_requests';
 /** Profile table — queried by the frontend; written to AFTER the log */ 
-const TABLE_ALUMNI_PROFILES = 'alumni';
+const TABLE_ALUMNI_PROFILES = 'accounts';
 
 /** Fee schedule per document type (in PHP) */
 const FEE_MAP: Record<DocumentType, number> = {
@@ -92,7 +92,7 @@ export class AlumniService {
       student_number: dto.student_id ?? undefined,
       graduation_year: dto.graduation_year,
       program: dto.program,
-      is_active: true,
+      is_active: false, // Security Fix: Manual registrations must be approved by admin
     };
 
     const { error: profileError } = await supabase
@@ -259,5 +259,95 @@ export class AlumniService {
         `graduation profile upsert failed (log already written) — ${profileError.message}`,
       );
     }
+  }
+
+  /**
+   * POST /alumni/cards/apply
+   */
+  async applyCard(dto: any): Promise<any> {
+    const supabase = getSupabaseClient();
+    const log_id = randomUUID();
+
+    const payload = {
+      log_id,
+      created_at: new Date(),
+      actor_uuid: dto.actor_uuid,
+      action_type: 'alumni.card.requested.v1',
+      status_code: 100,
+      tenant_id: dto.tenant_id,
+      application_type: dto.applicationType,
+      delivery_method: dto.deliveryMethod,
+      id_photo_url: dto.idPhotoFileName ?? null,
+      payment_status: PaymentStatus.PENDING,
+    };
+
+    const { data, error } = await supabase
+      .from('card_applications')
+      .insert(payload)
+      .select()
+      .single();
+
+    if (error) {
+      this.logger.error('applyCard failed', error.message);
+      throw new InternalServerErrorException(error.message);
+    }
+
+    return data;
+  }
+
+  /**
+   * PATCH /alumni/profile/:actor_uuid
+   */
+  async updateProfile(actor_uuid: string, dto: any): Promise<{ success: boolean }> {
+    const supabase = getSupabaseClient();
+    const updates: Partial<IAlumniProfile> = {};
+    if (dto.fullName) updates.name = dto.fullName;
+    if (dto.email) updates.email = dto.email;
+    if (dto.phoneNumber) updates.phone_number = dto.phoneNumber;
+    if (dto.program) updates.program = dto.program;
+    if (dto.academicUnit) updates.academic_unit = dto.academicUnit;
+
+    const { error } = await supabase
+      .from(TABLE_ALUMNI_PROFILES)
+      .update(updates)
+      .eq('id', actor_uuid); // Assuming actor_uuid maps to the id in accounts
+
+    if (error) throw new InternalServerErrorException(error.message);
+    return { success: true };
+  }
+
+  // ─── Admin Endpoints ──────────────────────────────────────────────────────
+
+  async listRegistrations(): Promise<IAlumni[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from(TABLE_ALUMNI_LOGS)
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) throw new InternalServerErrorException(error.message);
+    return (data ?? []) as IAlumni[];
+  }
+
+  async listAccounts(): Promise<IAlumniProfile[]> {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from(TABLE_ALUMNI_PROFILES)
+      .select('id, email, name, student_number, graduation_year, program, academic_unit, phone_number, is_active, created_at, last_login')
+      .order('created_at', { ascending: false });
+
+    if (error) throw new InternalServerErrorException(error.message);
+    return (data ?? []) as IAlumniProfile[];
+  }
+
+  async approveAccount(id: string): Promise<{ success: boolean }> {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from(TABLE_ALUMNI_PROFILES)
+      .update({ is_active: true })
+      .eq('id', id);
+
+    if (error) throw new InternalServerErrorException(error.message);
+    return { success: true };
   }
 }
